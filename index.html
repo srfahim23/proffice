@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ProOffice</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+
+    <style>
+        :root {
+            --primary: #4f46e5;
+            --success: #10b981;
+            --danger: #ef4444;
+            --bg: #f1f5f9;
+            --sidebar: #0f172a;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Plus Jakarta Sans', sans-serif; }
+        body { background: var(--bg); display: flex; color: #1e293b; }
+
+        /* Sidebar */
+        aside { width: 260px; background: var(--sidebar); color: white; height: 100vh; position: fixed; padding: 30px 20px; }
+        aside h2 { font-size: 22px; color: var(--success); margin-bottom: 40px; }
+        .nav-item { padding: 12px 15px; border-radius: 12px; list-style: none; color: #94a3b8; cursor: pointer; transition: 0.3s; margin-bottom: 5px; }
+        .nav-item.active { background: var(--primary); color: white; }
+
+        /* Main Content */
+        main { margin-left: 260px; padding: 40px; width: 100%; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
+
+        /* Stats Card */
+        .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 30px; }
+        .stat-card { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); }
+        .stat-card h4 { font-size: 11px; color: #64748b; text-transform: uppercase; }
+        .stat-card p { font-size: 22px; font-weight: 700; margin-top: 5px; }
+
+        /* Action Bar */
+        .action-bar { background: white; padding: 20px; border-radius: 15px; margin-bottom: 25px; display: flex; gap: 15px; align-items: center; }
+        select, input { padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0; outline: none; }
+
+        /* Table */
+        .table-box { background: white; border-radius: 20px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.03); }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: #f8fafc; padding: 15px; text-align: left; font-size: 12px; color: #64748b; }
+        td { padding: 15px; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
+
+        /* Export Dropdown CSS */
+        .export-dropdown { position: relative; display: inline-block; }
+        .dropdown-content { 
+            display: none; position: absolute; right: 0; background: white; 
+            min-width: 180px; box-shadow: 0 8px 16px rgba(0,0,0,0.1); 
+            border-radius: 10px; z-index: 10; overflow: hidden; border: 1px solid #eee;
+        }
+        .dropdown-content button { 
+            width: 100%; padding: 12px 15px; border: none; background: none; 
+            text-align: left; cursor: pointer; font-size: 13px; font-weight: 600; color: #444;
+        }
+        .dropdown-content button:hover { background: #f8fafc; color: var(--primary); }
+        .export-dropdown:hover .dropdown-content { display: block; }
+
+        /* Buttons */
+        .btn { padding: 10px 20px; border-radius: 10px; border: none; font-weight: 600; cursor: pointer; transition: 0.2s; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-edit { background: #eef2ff; color: #4338ca; font-size: 12px; }
+
+        /* Modal */
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); z-index: 1000; }
+        .modal-content { background: white; width: 450px; margin: 50px auto; padding: 30px; border-radius: 20px; }
+        .input-group { margin-bottom: 15px; }
+        .input-group label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 5px; }
+        .input-group input, .input-group select { width: 100%; }
+    </style>
+</head>
+<body>
+
+    <aside>
+        <h2>ProOffice ERP</h2>
+        <li class="nav-item active">📊 Dashboard</li>
+        <li class="nav-item">👥 All Employees</li>
+        <li class="nav-item">🗓 Monthly Payroll</li>
+        <li class="nav-item">📈 Annual Reports</li>
+    </aside>
+
+    <main>
+        <div class="header">
+            <div>
+                <h1>Staff Management</h1>
+                <p id="current-view-label">Showing All-time Summary</p>
+            </div>
+            <button class="btn btn-primary" onclick="openModal()">+ Record New Entry</button>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-card"><h4>Total Employees</h4><p id="stat-staff">0</p></div>
+            <div class="stat-card"><h4>Lifetime Payable</h4><p id="stat-total">0 TK</p></div>
+            <div class="stat-card"><h4>Total Paid</h4><p id="stat-paid" style="color:var(--success)">0 TK</p></div>
+            <div class="stat-card"><h4>Total Due</h4><p id="stat-due" style="color:var(--danger)">0 TK</p></div>
+        </div>
+
+        <div class="action-bar">
+            <label style="font-size: 13px; font-weight: 600;">Filter Report:</label>
+            <select id="filter-month" onchange="filterData()">
+                <option value="ALL">All Months</option>
+                <option value="01">January</option><option value="02">February</option>
+                <option value="03">March</option><option value="04">April</option>
+                <option value="05">May</option><option value="06">June</option>
+                <option value="07">July</option><option value="08">August</option>
+                <option value="09">September</option><option value="10">October</option>
+                <option value="11">November</option><option value="12">December</option>
+            </select>
+            <select id="filter-year" onchange="filterData()">
+                <option value="2024">2024</option>
+                <option value="2025">2025</option>
+                <option value="2026">2026</option>
+            </select>
+
+            <div class="export-dropdown">
+                <button class="btn" style="background:#e2e8f0">📥 Download Report</button>
+                <div class="dropdown-content">
+                    <button onclick="exportExcel()">🟢 Export as Excel (.xlsx)</button>
+                    <button onclick="exportPDF()">🔴 Export as PDF (.pdf)</button>
+                    <button onclick="exportCSV()">⚪ Export as CSV</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-box">
+            <table id="erpTable">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Staff Name</th>
+                        <th>Month/Year</th>
+                        <th>Total Salary</th>
+                        <th>Paid</th>
+                        <th>Due</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="payroll-body"></tbody>
+            </table>
+        </div>
+    </main>
+
+    <div class="modal" id="entryModal">
+        <div class="modal-content">
+            <h2 id="modal-title" style="margin-bottom:20px;">Monthly Salary Entry</h2>
+            <input type="hidden" id="edit-id">
+            <div class="input-group">
+                <label>Staff Name</label>
+                <input type="text" id="staff-name" placeholder="Rahim Ahmed">
+            </div>
+            <div style="display:flex; gap:10px;">
+                <div class="input-group" style="flex:1;">
+                    <label>Month</label>
+                    <select id="staff-month">
+                        <option value="01">January</option><option value="02">February</option>
+                        <option value="03">March</option><option value="04">April</option>
+                        <option value="05">May</option><option value="06">June</option>
+                        <option value="07">July</option><option value="08">August</option>
+                        <option value="09">September</option><option value="10">October</option>
+                        <option value="11">November</option><option value="12">December</option>
+                    </select>
+                </div>
+                <div class="input-group" style="flex:1;">
+                    <label>Year</label>
+                    <select id="staff-year">
+                        <option value="2024">2024</option><option value="2025">2025</option><option value="2026">2026</option>
+                    </select>
+                </div>
+            </div>
+            <div class="input-group">
+                <label>Total Salary for this month (TK)</label>
+                <input type="number" id="staff-total">
+            </div>
+            <div class="input-group">
+                <label>Paid Amount (TK)</label>
+                <input type="number" id="staff-paid-input">
+            </div>
+            <div style="display:flex; gap:10px;">
+                <button class="btn btn-primary" style="flex:1;" onclick="saveEntry()">Save Entry</button>
+                <button class="btn" style="flex:1; background:#f1f5f9;" onclick="closeModal()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    
+
+    <script>
+        let payrollData = JSON.parse(localStorage.getItem('pro_office_erp')) || [];
+        let editMode = false;
+
+        function openModal(editObj = null) {
+            const modal = document.getElementById('entryModal');
+            modal.style.display = 'block';
+            if(editObj) {
+                editMode = true;
+                document.getElementById('edit-id').value = editObj.id;
+                document.getElementById('staff-name').value = editObj.name;
+                document.getElementById('staff-month').value = editObj.month;
+                document.getElementById('staff-year').value = editObj.year;
+                document.getElementById('staff-total').value = editObj.total;
+                document.getElementById('staff-paid-input').value = editObj.paid;
+            } else {
+                editMode = false;
+                clearForm();
+            }
+        }
+
+        function closeModal() { document.getElementById('entryModal').style.display = 'none'; }
+
+        function saveEntry() {
+            const name = document.getElementById('staff-name').value;
+            const month = document.getElementById('staff-month').value;
+            const year = document.getElementById('staff-year').value;
+            const total = parseFloat(document.getElementById('staff-total').value);
+            const paid = parseFloat(document.getElementById('staff-paid-input').value) || 0;
+
+            if(!name || !total) return alert("Please fill Name and Total Salary!");
+
+            const entry = { id: Date.now(), name, month, year, total, paid, due: total - paid, date: new Date().toLocaleDateString() };
+
+            if(editMode) {
+                const id = parseInt(document.getElementById('edit-id').value);
+                const idx = payrollData.findIndex(p => p.id === id);
+                payrollData[idx] = entry;
+            } else {
+                payrollData.push(entry);
+            }
+
+            localStorage.setItem('pro_office_erp', JSON.stringify(payrollData));
+            closeModal();
+            filterData();
+        }
+
+        function filterData() {
+            const m = document.getElementById('filter-month').value;
+            const y = document.getElementById('filter-year').value;
+            let filtered = payrollData;
+            if(m !== 'ALL') {
+                filtered = payrollData.filter(p => p.month === m && p.year === y);
+                document.getElementById('current-view-label').innerText = `Report for ${m}/${y}`;
+            } else {
+                document.getElementById('current-view-label').innerText = `All-time Historical Summary`;
+            }
+            renderTable(filtered);
+        }
+
+        function renderTable(data) {
+            const tbody = document.getElementById('payroll-body');
+            tbody.innerHTML = '';
+            let sTotal = 0, sPaid = 0, sDue = 0;
+            let staffList = new Set();
+
+            data.forEach(p => {
+                sTotal += p.total;
+                sPaid += p.paid;
+                sDue += p.due;
+                staffList.add(p.name);
+                tbody.innerHTML += `
+                    <tr>
+                        <td style="color:#64748b; font-size:12px;">${p.date}</td>
+                        <td style="font-weight:600;">${p.name}</td>
+                        <td>${p.month}/${p.year}</td>
+                        <td style="font-weight:700;">${p.total.toLocaleString()}</td>
+                        <td style="color:var(--success)">${p.paid.toLocaleString()}</td>
+                        <td style="color:var(--danger)">${p.due.toLocaleString()}</td>
+                        <td><button class="btn-edit" onclick="editEntry(${p.id})">Edit</button></td>
+                    </tr>`;
+            });
+
+            document.getElementById('stat-staff').innerText = staffList.size;
+            document.getElementById('stat-total').innerText = sTotal.toLocaleString() + " TK";
+            document.getElementById('stat-paid').innerText = sPaid.toLocaleString() + " TK";
+            document.getElementById('stat-due').innerText = sDue.toLocaleString() + " TK";
+        }
+
+        function editEntry(id) {
+            const obj = payrollData.find(p => p.id === id);
+            openModal(obj);
+        }
+
+        function clearForm() {
+            document.getElementById('staff-name').value = '';
+            document.getElementById('staff-total').value = '';
+            document.getElementById('staff-paid-input').value = '';
+        }
+
+        // --- EXPORT FUNCTIONS ---
+
+        function exportExcel() {
+            // Humant-readable format for Excel
+            const excelData = payrollData.map(p => ({
+                'Entry Date': p.date,
+                'Staff Name': p.name,
+                'Period': `${p.month}/${p.year}`,
+                'Salary (TK)': p.total,
+                'Paid (TK)': p.paid,
+                'Due (TK)': p.due
+            }));
+            const ws = XLSX.utils.json_to_sheet(excelData);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Payroll_Report");
+            XLSX.writeFile(wb, "Staff_Salary_Report.xlsx");
+        }
+
+        function exportPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            doc.text("ProOffice ERP - Staff Salary Report", 14, 15);
+            doc.setFontSize(10);
+            doc.text(`Report Date: ${new Date().toLocaleDateString()}`, 14, 22);
+
+            const tableColumn = ["Date", "Staff Name", "Period", "Salary", "Paid", "Due"];
+            const tableRows = payrollData.map(p => [p.date, p.name, `${p.month}/${p.year}`, p.total, p.paid, p.due]);
+
+            doc.autoTable({
+                head: [tableColumn],
+                body: tableRows,
+                startY: 30,
+                theme: 'striped'
+            });
+            doc.save("Staff_Salary_Report.pdf");
+        }
+
+        function exportCSV() {
+            let csv = "Date,Name,Month,Year,Total,Paid,Due\n";
+            payrollData.forEach(p => csv += `${p.date},${p.name},${p.month},${p.year},${p.total},${p.paid},${p.due}\n`);
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url;
+            a.download = 'Staff_Report.csv'; a.click();
+        }
+
+        filterData();
+    </script>
+</body>
+</html>
